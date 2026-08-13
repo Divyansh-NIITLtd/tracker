@@ -80,6 +80,10 @@ export const ContentCreationEstModel = mongoose.model('ContentCreationEst', Cont
 const ClientSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   name: { type: String, required: true },
+  industry: { type: String },
+  contactPerson: { type: String },
+  contactEmail: { type: String },
+  notes: { type: String },
   createdAt: { type: String, required: true }
 });
 export const ClientModel = mongoose.model('Client', ClientSchema);

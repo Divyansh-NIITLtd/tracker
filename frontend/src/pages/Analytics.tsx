@@ -1,10 +1,12 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
   CartesianGrid, LineChart, Line, Cell, ComposedChart
 } from 'recharts';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { ColumnFilterDropdown, ColumnFilter, FilterPreset } from '../components/ColumnFilterDropdown';
 
 // Safe formatting helpers for currency, percent and numbers
 const formatCurrency = (val: number | null | undefined): string => {
@@ -33,6 +35,207 @@ const getMarginBadgeClass = (marginPct: number | null | undefined): string => {
   if (marginPct >= 0.1) return 'bg-amber-50 text-amber-700 border border-amber-200';
   return 'bg-rose-50 text-rose-700 border border-rose-200';
 };
+
+const projectsPresets: FilterPreset[] = [
+  { label: '<= 10', operator: '<=', value: 10 },
+  { label: '>= 11', operator: '>=', value: 11 },
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= 5', operator: '<=', value: 5 },
+  { label: '>= 15', operator: '>=', value: 15 },
+];
+
+const hoursPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= 10', operator: '<=', value: 10 },
+  { label: '>= 11', operator: '>=', value: 11 },
+  { label: '>= 50', operator: '>=', value: 50 },
+  { label: '>= 100', operator: '>=', value: 100 },
+];
+
+const revenuePresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹5L', operator: '<=', value: 500000 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+  { label: '>= ₹20L', operator: '>=', value: 2000000 },
+];
+
+const ctcPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹2L', operator: '<=', value: 200000 },
+  { label: '<= ₹3L', operator: '<=', value: 300000 },
+  { label: '>= ₹3L', operator: '>=', value: 300000 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+];
+
+const ratioPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '< 1.0', operator: '<', value: 1.0 },
+  { label: '>= 1.0', operator: '>=', value: 1.0 },
+  { label: '>= 2.0', operator: '>=', value: 2.0 },
+  { label: '>= 4.0', operator: '>=', value: 4.0 },
+];
+
+const qualityPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '>= 8.5', operator: '>=', value: 8.5 },
+  { label: '>= 7.0', operator: '>=', value: 7.0 },
+  { label: '< 7.0', operator: '<', value: 7.0 },
+  { label: '<= 5.0', operator: '<=', value: 5.0 },
+];
+
+const ratingPresets: FilterPreset[] = [
+  { label: 'Outstanding', operator: '=', value: 'Outstanding' },
+  { label: 'Exceeds Exp', operator: '=', value: 'Exceeds Expectations' },
+  { label: 'Meets Exp', operator: '=', value: 'Meets Expectations' },
+  { label: 'Needs Imp', operator: '=', value: 'Needs Improvement' },
+];
+
+const monthColPresets: FilterPreset[] = [
+  { label: 'Apr', operator: '=', value: 'Apr' },
+  { label: 'May', operator: '=', value: 'May' },
+  { label: 'Jun', operator: '=', value: 'Jun' },
+  { label: 'Jul', operator: '=', value: 'Jul' },
+  { label: 'Aug', operator: '=', value: 'Aug' },
+  { label: 'Sep', operator: '=', value: 'Sep' },
+  { label: 'Oct', operator: '=', value: 'Oct' },
+  { label: 'Nov', operator: '=', value: 'Nov' },
+  { label: 'Dec', operator: '=', value: 'Dec' },
+  { label: 'Jan', operator: '=', value: 'Jan' },
+  { label: 'Feb', operator: '=', value: 'Feb' },
+  { label: 'Mar', operator: '=', value: 'Mar' },
+];
+
+const fteCostPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹5L', operator: '<=', value: 500000 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+  { label: '>= ₹15L', operator: '>=', value: 1500000 },
+];
+
+const sowCostPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹1L', operator: '<=', value: 100000 },
+  { label: '>= ₹1L', operator: '>=', value: 100000 },
+  { label: '>= ₹3L', operator: '>=', value: 300000 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+];
+
+const teamCostPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹5L', operator: '<=', value: 500000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+  { label: '>= ₹15L', operator: '>=', value: 1500000 },
+];
+
+const vendorCostPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '> 0', operator: '>', value: 0 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+];
+
+const toolCostPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '> 0', operator: '>', value: 0 },
+  { label: '>= ₹1L', operator: '>=', value: 100000 },
+  { label: '>= ₹2L', operator: '>=', value: 200000 },
+];
+
+const totalCostPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹10L', operator: '<=', value: 1000000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+  { label: '>= ₹20L', operator: '>=', value: 2000000 },
+  { label: '>= ₹25L', operator: '>=', value: 2500000 },
+];
+
+const grossProfitPresets: FilterPreset[] = [
+  { label: '> 0 (Profit)', operator: '>', value: 0 },
+  { label: '< 0 (Loss)', operator: '<', value: 0 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+];
+
+const netMarginPresets: FilterPreset[] = [
+  { label: '>= 50%', operator: '>=', value: 0.5 },
+  { label: '>= 25%', operator: '>=', value: 0.25 },
+  { label: '>= 0%', operator: '>=', value: 0.0 },
+  { label: '< 0%', operator: '<', value: 0.0 },
+  { label: '<= -50%', operator: '<=', value: -0.5 },
+];
+
+const typePresets: FilterPreset[] = [
+  { label: 'FTE', operator: '=', value: 'FTE' },
+  { label: 'Retainer', operator: '=', value: 'Retainer' },
+  { label: 'SOW', operator: '=', value: 'SOW' },
+];
+
+const deptPresets: FilterPreset[] = [
+  { label: 'Auto', operator: '=', value: 'Auto' },
+  { label: 'West', operator: '=', value: 'West' },
+  { label: 'Non - Auto', operator: '=', value: 'Non - Auto' },
+];
+
+const annualCtcPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹5L', operator: '<=', value: 500000 },
+  { label: '<= ₹10L', operator: '<=', value: 1000000 },
+  { label: '>= ₹10L', operator: '>=', value: 1000000 },
+  { label: '>= ₹15L', operator: '>=', value: 1500000 },
+  { label: '>= ₹20L', operator: '>=', value: 2000000 },
+];
+
+const monthlyCtcPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '<= ₹50k', operator: '<=', value: 50000 },
+  { label: '<= ₹1L', operator: '<=', value: 100000 },
+  { label: '>= ₹1L', operator: '>=', value: 100000 },
+  { label: '>= ₹1.5L', operator: '>=', value: 150000 },
+];
+
+const hourlyCostPresets: FilterPreset[] = [
+  { label: '<= ₹300', operator: '<=', value: 300 },
+  { label: '>= ₹300', operator: '>=', value: 300 },
+  { label: '>= ₹500', operator: '>=', value: 500 },
+  { label: '>= ₹800', operator: '>=', value: 800 },
+];
+
+const dailyCostPresets: FilterPreset[] = [
+  { label: '<= ₹2,000', operator: '<=', value: 2000 },
+  { label: '>= ₹2,000', operator: '>=', value: 2000 },
+  { label: '>= ₹4,000', operator: '>=', value: 4000 },
+  { label: '>= ₹6,000', operator: '>=', value: 6000 },
+];
+
+const revenueAttrPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '> 0', operator: '>', value: 0 },
+  { label: '>= ₹1L', operator: '>=', value: 100000 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+];
+
+const totalBillingPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '> 0', operator: '>', value: 0 },
+  { label: '>= ₹1L', operator: '>=', value: 100000 },
+  { label: '>= ₹5L', operator: '>=', value: 500000 },
+];
+
+const deliveredPresets: FilterPreset[] = [
+  { label: '= 0', operator: '=', value: 0 },
+  { label: '> 0', operator: '>', value: 0 },
+  { label: '>= 1', operator: '>=', value: 1 },
+  { label: '>= 5', operator: '>=', value: 5 },
+];
+
+const growthPresets: FilterPreset[] = [
+  { label: '> 0%', operator: '>', value: 0 },
+  { label: '< 0%', operator: '<', value: 0 },
+  { label: '>= 10%', operator: '>=', value: 0.1 },
+  { label: '>= 50%', operator: '>=', value: 0.5 },
+];
 
 interface AnalyticsProps {
   defaultTab?: 'dashboard' | 'client_dashboard' | 'project_tracker' | 'individual_performance' | 'monthly_pl' | 'team_cost' | 'tool_cost' | 'access_control';
@@ -68,6 +271,20 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
   // Search / Filters
   const [allocationSearch, setAllocationSearch] = useState('');
   const [performanceSearch, setPerformanceSearch] = useState('');
+  const [perfColumnFilters, setPerfColumnFilters] = useState<Record<string, ColumnFilter | undefined>>({});
+  const [openPerfFilterKey, setOpenPerfFilterKey] = useState<string | null>(null);
+
+  // Monthly P&L Global & Column Filters
+  const [monthlyFYFilter, setMonthlyFYFilter] = useState('All');
+  const [monthlyQtrFilter, setMonthlyQtrFilter] = useState('All');
+  const [monthlyPLColumnFilters, setMonthlyPLColumnFilters] = useState<Record<string, ColumnFilter | undefined>>({});
+  const [openMonthlyPLFilterKey, setOpenMonthlyPLFilterKey] = useState<string | null>(null);
+
+  // Team Cost Column Filters & Search
+  const [teamCostSearch, setTeamCostSearch] = useState('');
+  const [teamCostColumnFilters, setTeamCostColumnFilters] = useState<Record<string, ColumnFilter | undefined>>({});
+  const [openTeamCostFilterKey, setOpenTeamCostFilterKey] = useState<string | null>(null);
+
   const [trackerSearch, setTrackerSearch] = useState('');
   const [trackerStatusFilter, setTrackerStatusFilter] = useState('All');
   const [trackerClientFilter, setTrackerClientFilter] = useState('All');
@@ -76,6 +293,40 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
   const [dashboardQtrFilter, setDashboardQtrFilter] = useState('All');
   const [dashboardMonthFilter, setDashboardMonthFilter] = useState('All');
   const [performanceView, setPerformanceView] = useState<'tabular' | 'insightful'>('tabular');
+  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
+  const [isChartExpanded, setIsChartExpanded] = useState(false);
+  const [clientTableHeight, setClientTableHeight] = useState<number>(380);
+  const clientTableRef = useRef<HTMLTableElement>(null);
+
+  const handleClientTableResizeMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight = clientTableHeight;
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const deltaY = moveEvent.clientY - startY;
+      const maxAllowedHeight = clientTableRef.current ? clientTableRef.current.scrollHeight : 700;
+      const newHeight = Math.min(maxAllowedHeight, Math.max(380, startHeight + deltaY));
+      setClientTableHeight(newHeight);
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  const handleLegendClick = (e: any) => {
+    if (e && e.dataKey) {
+      setHiddenSeries(prev => ({
+        ...prev,
+        [e.dataKey]: !prev[e.dataKey]
+      }));
+    }
+  };
 
   useEffect(() => {
     setTrackerPage(1);
@@ -88,6 +339,66 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
   const [newToolLicenses, setNewToolLicenses] = useState(1);
   const [newToolCost, setNewToolCost] = useState(0);
   const [newToolRemarks, setNewToolRemarks] = useState('');
+
+  // Edit Client Modal State
+  const [editingClient, setEditingClient] = useState<any | null>(null);
+  const [editClientName, setEditClientName] = useState('');
+  const [editClientIndustry, setEditClientIndustry] = useState('');
+  const [editClientContactPerson, setEditClientContactPerson] = useState('');
+  const [editClientContactEmail, setEditClientContactEmail] = useState('');
+  const [editClientNotes, setEditClientNotes] = useState('');
+  const [isSavingClient, setIsSavingClient] = useState(false);
+  const [editClientError, setEditClientError] = useState<string | null>(null);
+
+  const handleOpenEditClient = (row: any) => {
+    const matchingDbClient = dbClients.find((c: any) => c.name?.trim().toLowerCase() === row.client.toLowerCase());
+    setEditingClient(row);
+    setEditClientName(row.client || '');
+    setEditClientIndustry(matchingDbClient?.industry || row.industry || '');
+    setEditClientContactPerson(matchingDbClient?.contactPerson || row.contactPerson || '');
+    setEditClientContactEmail(matchingDbClient?.contactEmail || row.contactEmail || '');
+    setEditClientNotes(matchingDbClient?.notes || row.notes || '');
+    setEditClientError(null);
+  };
+
+  const handleSaveClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingClient || !editClientName.trim()) return;
+
+    setIsSavingClient(true);
+    setEditClientError(null);
+
+    try {
+      const oldName = editingClient.client;
+      const newName = editClientName.trim();
+      const clientId = editingClient.id || oldName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+
+      const res = await api.updateClient(clientId, {
+        name: newName,
+        industry: editClientIndustry.trim(),
+        contactPerson: editClientContactPerson.trim(),
+        contactEmail: editClientContactEmail.trim(),
+        notes: editClientNotes.trim()
+      });
+
+      if (res.success && res.client) {
+        const [modules, excel, clients] = await Promise.all([
+          api.getModules(),
+          api.getExcelData(),
+          api.getClients()
+        ]);
+        setDbModules(modules);
+        setExcelData(excel);
+        setDbClients(clients || []);
+        setEditingClient(null);
+      }
+    } catch (err: any) {
+      console.error("Failed to update client", err);
+      setEditClientError(err.message || 'Failed to update client details');
+    } finally {
+      setIsSavingClient(false);
+    }
+  };
 
   // Cost Setup form states
   const [costSetupSubTab, setCostSetupSubTab] = useState<'member' | 'vendor'>(vendorOnly ? 'vendor' : 'member');
@@ -457,7 +768,12 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
       if (dummyNames.has(client.toLowerCase())) return;
       if (!clientsMap[client]) {
         clientsMap[client] = {
+          id: c.id,
           client,
+          industry: c.industry || '',
+          contactPerson: c.contactPerson || '',
+          contactEmail: c.contactEmail || '',
+          notes: c.notes || '',
           planned_revenue: 0,
           actual_revenue: 0,
           team_cost: 0,
@@ -479,8 +795,14 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
       if (dummyNames.has(client.toLowerCase())) return;
 
       if (!clientsMap[client]) {
+        const dbC = dbClients.find((c: any) => c.name?.trim().toLowerCase() === client.toLowerCase());
         clientsMap[client] = {
+          id: dbC?.id || client.toLowerCase().replace(/[^a-z0-9]/g, '_'),
           client,
+          industry: dbC?.industry || '',
+          contactPerson: dbC?.contactPerson || '',
+          contactEmail: dbC?.contactEmail || '',
+          notes: dbC?.notes || '',
           planned_revenue: 0,
           actual_revenue: 0,
           team_cost: 0,
@@ -617,13 +939,36 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
     return basePL;
   }, [excelData, dbModules, dbTasks, dbTimeLogs, dbUsers]);
 
-  // FILTERED MONTHLY P&L DATA based on Quarter and Month selectors
-  const filteredMonthlyPLData = useMemo(() => {
+  // Helper to extract Financial Year (April to March) from month string (e.g. "Apr 2026" -> "FY 2026-27")
+  const getFYFromMonthStr = (monthStr: string): string => {
+    if (!monthStr) return '';
+    const parts = monthStr.trim().split(' ');
+    if (parts.length < 2) return '';
+    const [mName, mYearStr] = parts;
+    const year = parseInt(mYearStr, 10);
+    if (isNaN(year)) return '';
+    const isAprToDec = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].includes(mName);
+    const startYear = isAprToDec ? year : year - 1;
+    const endYear = startYear + 1;
+    return `FY ${startYear}-${endYear.toString().slice(-2)}`;
+  };
+
+  // Dynamically available Financial Years in data
+  const availableFYs = useMemo(() => {
+    const fySet = new Set<string>();
+    monthlyPLData.forEach((row: any) => {
+      const fy = getFYFromMonthStr(row.month);
+      if (fy) fySet.add(fy);
+    });
+    return Array.from(fySet).sort();
+  }, [monthlyPLData]);
+
+  // Dashboard Tab filtered Monthly P&L Data
+  const dashboardMonthlyPLData = useMemo(() => {
     return monthlyPLData.filter((row: any) => {
       if (!row.month) return false;
-      const [mName, mYear] = row.month.split(' ');
+      const [mName] = row.month.split(' ');
 
-      // Filter by Quarter
       if (dashboardQtrFilter !== 'All') {
         const qtrMap: Record<string, string[]> = {
           Q1: ['Apr', 'May', 'Jun'],
@@ -635,7 +980,6 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
         if (!allowedMonths.includes(mName)) return false;
       }
 
-      // Filter by Month
       if (dashboardMonthFilter !== 'All') {
         if (mName !== dashboardMonthFilter) return false;
       }
@@ -644,13 +988,77 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
     });
   }, [monthlyPLData, dashboardQtrFilter, dashboardMonthFilter]);
 
+  // Dedicated Filtered Monthly P&L Data for Monthly P&L Tab (Global FY, Quarter & Column Filters)
+  const filteredMonthlyPLData = useMemo(() => {
+    return monthlyPLData.filter((row: any) => {
+      if (!row.month) return false;
+      const [mName] = row.month.split(' ');
+
+      // 1. Filter by Financial Year (FY)
+      if (monthlyFYFilter !== 'All') {
+        const rowFY = getFYFromMonthStr(row.month);
+        if (rowFY !== monthlyFYFilter) return false;
+      }
+
+      // 2. Filter by Quarter
+      if (monthlyQtrFilter !== 'All') {
+        const qtrMap: Record<string, string[]> = {
+          Q1: ['Apr', 'May', 'Jun'],
+          Q2: ['Jul', 'Aug', 'Sep'],
+          Q3: ['Oct', 'Nov', 'Dec'],
+          Q4: ['Jan', 'Feb', 'Mar'],
+        };
+        const allowedMonths = qtrMap[monthlyQtrFilter] || [];
+        if (!allowedMonths.includes(mName)) return false;
+      }
+
+      // 3. Column Filters
+      for (const [colKey, filter] of Object.entries(monthlyPLColumnFilters)) {
+        if (!filter || filter.value === '' || filter.value === undefined || filter.value === null) continue;
+
+        const rowVal = row[colKey];
+
+        if (colKey === 'month') {
+          const strRow = String(rowVal || '').toLowerCase().trim();
+          const strVal = String(filter.value).toLowerCase().trim();
+          if (!strRow.includes(strVal)) return false;
+        } else {
+          if (rowVal === null || rowVal === undefined) return false;
+          const numRow = Number(rowVal);
+          const numVal = Number(filter.value);
+          if (isNaN(numVal)) continue;
+
+          switch (filter.operator) {
+            case '=':
+              if (Math.abs(numRow - numVal) > 0.0001 && numRow !== numVal) return false;
+              break;
+            case '<=':
+              if (numRow > numVal + 0.00001) return false;
+              break;
+            case '>=':
+              if (numRow < numVal - 0.00001) return false;
+              break;
+            case '>':
+              if (numRow <= numVal) return false;
+              break;
+            case '<':
+              if (numRow >= numVal) return false;
+              break;
+          }
+        }
+      }
+
+      return true;
+    });
+  }, [monthlyPLData, monthlyFYFilter, monthlyQtrFilter, monthlyPLColumnFilters]);
+
   // GENERAL PORTFOLIO SUMMARY KPI CARDS (Dashboard Sheet Row 6)
   const portfolioKPIs = useMemo(() => {
     let revenue = 0;
     let cost = 0;
     let active = 0;
 
-    filteredMonthlyPLData.forEach((m: any) => {
+    dashboardMonthlyPLData.forEach((m: any) => {
       revenue += m.revenue;
       cost += m.total_cost;
     });
@@ -764,6 +1172,55 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
     });
   }, [excelData, dbUsers, dbTasks, dbTimeLogs, calculatedProjects]);
 
+  const filteredIndividualPerformance = useMemo(() => {
+    return individualPerformanceData.filter((emp: any) => {
+      // 1. Text Search (Employee Name or ID)
+      const q = performanceSearch.toLowerCase().trim();
+      if (q) {
+        const nameMatch = (emp.name || '').toLowerCase().includes(q);
+        const idMatch = (emp.id || '').toLowerCase().includes(q);
+        if (!nameMatch && !idMatch) return false;
+      }
+
+      // 2. Column filters
+      for (const [colKey, filter] of Object.entries(perfColumnFilters)) {
+        if (!filter || filter.value === '' || filter.value === undefined || filter.value === null) continue;
+
+        const rowVal = emp[colKey];
+
+        if (colKey === 'performance_rating') {
+          const strRow = String(rowVal || '').toLowerCase().trim();
+          const strVal = String(filter.value).toLowerCase().trim();
+          if (strRow !== strVal) return false;
+        } else {
+          const numRow = Number(rowVal ?? 0);
+          const numVal = Number(filter.value);
+          if (isNaN(numVal)) continue;
+
+          switch (filter.operator) {
+            case '=':
+              if (Math.abs(numRow - numVal) > 0.0001 && numRow !== numVal) return false;
+              break;
+            case '<=':
+              if (numRow > numVal) return false;
+              break;
+            case '>=':
+              if (numRow < numVal) return false;
+              break;
+            case '>':
+              if (numRow <= numVal) return false;
+              break;
+            case '<':
+              if (numRow >= numVal) return false;
+              break;
+          }
+        }
+      }
+
+      return true;
+    });
+  }, [individualPerformanceData, performanceSearch, perfColumnFilters]);
+
   // ALLOCATION SEARCH / PAGINATION FILTER
   const filteredAllocations = useMemo(() => {
     if (!excelData || !excelData.project_allocation) return [];
@@ -806,10 +1263,73 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
     return filteredTrackerProjects.slice(start, start + TRACKER_PER_PAGE);
   }, [filteredTrackerProjects, safeTrackerPage]);
 
+  // Filtered Team Members list based on search and column filters
+  const filteredTeamMembers = useMemo(() => {
+    return teamMembersList.filter((m: any) => {
+      // 1. Search term filter
+      if (teamCostSearch) {
+        const q = teamCostSearch.toLowerCase().trim();
+        const roleMatch = (m.role || '').toLowerCase().includes(q);
+        const nameMatch = (m.name || '').toLowerCase().includes(q);
+        const deptMatch = (m.dept || '').toLowerCase().includes(q);
+        const typeMatch = (m.type || '').toLowerCase().includes(q);
+        if (!roleMatch && !nameMatch && !deptMatch && !typeMatch) return false;
+      }
+
+      // 2. Column filters
+      for (const [colKey, filter] of Object.entries(teamCostColumnFilters)) {
+        if (!filter || filter.value === '' || filter.value === undefined || filter.value === null) continue;
+
+        let rowVal = m[colKey];
+        if (colKey === 'annual_ctc') {
+          rowVal = m.annual_ctc || (Number(m.monthly_ctc) * 12) || 0;
+        } else if (colKey === 'total') {
+          rowVal = m.total || 0;
+        } else if (colKey === 'revenue_attribution') {
+          rowVal = m.revenue_attribution || 0;
+        }
+
+        if (colKey === 'type' || colKey === 'dept' || colKey === 'role' || colKey === 'name') {
+          const strRow = String(rowVal || '').toLowerCase().trim();
+          const strVal = String(filter.value).toLowerCase().trim();
+          if (filter.operator === '=') {
+            if (strRow !== strVal) return false;
+          } else {
+            if (!strRow.includes(strVal)) return false;
+          }
+        } else {
+          const numRow = Number(rowVal ?? 0);
+          const numVal = Number(filter.value);
+          if (isNaN(numVal)) continue;
+
+          switch (filter.operator) {
+            case '=':
+              if (Math.abs(numRow - numVal) > 0.0001 && numRow !== numVal) return false;
+              break;
+            case '<=':
+              if (numRow > numVal + 0.00001) return false;
+              break;
+            case '>=':
+              if (numRow < numVal - 0.00001) return false;
+              break;
+            case '>':
+              if (numRow <= numVal) return false;
+              break;
+            case '<':
+              if (numRow >= numVal) return false;
+              break;
+          }
+        }
+      }
+
+      return true;
+    });
+  }, [teamMembersList, teamCostSearch, teamCostColumnFilters]);
+
   const teamCostSummary = useMemo(() => {
-    const total_members = teamMembersList.length;
-    const total_monthly_cost = teamMembersList.reduce((sum, m) => sum + (Number(m.monthly_ctc) || 0), 0);
-    const total_annual_cost = teamMembersList.reduce((sum, m) => sum + (Number(m.annual_ctc) || (Number(m.monthly_ctc) * 12) || 0), 0);
+    const total_members = filteredTeamMembers.length;
+    const total_monthly_cost = filteredTeamMembers.reduce((sum, m) => sum + (Number(m.monthly_ctc) || 0), 0);
+    const total_annual_cost = filteredTeamMembers.reduce((sum, m) => sum + (Number(m.annual_ctc) || (Number(m.monthly_ctc) * 12) || 0), 0);
     const avg_cost_head = total_members > 0 ? (total_monthly_cost / total_members) : 0;
     return {
       total_members,
@@ -817,7 +1337,7 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
       total_annual_cost,
       avg_cost_head
     };
-  }, [teamMembersList]);
+  }, [filteredTeamMembers]);
 
   if (loading) {
     return (
@@ -1009,126 +1529,274 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
 
       {/* TAB 2: CLIENT DASHBOARD */}
       {activeTab === 'client_dashboard' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start animate-fade-in">
-          {/* Table */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between">
-            <div>
-              <div className="px-6 py-4.5 border-b border-gray-100 bg-gray-50/50">
-                <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Client Revenue vs Cost</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold uppercase">
-                      <th className="py-3 px-3">Client</th>
-                      <th className="py-3 px-3 text-right">Planned Rev</th>
-                      <th className="py-3 px-3 text-right">Actual Rev</th>
-                      <th className="py-3 px-3 text-right">Total Cost</th>
-                      <th className="py-3 px-3 text-right">Planned GP</th>
-                      <th className="py-3 px-3 text-right">Actual GP</th>
-                      <th className="py-3 px-3 text-right">Planned Margin</th>
-                      <th className="py-3 px-3 text-right">Actual Margin</th>
-                      <th className="py-3 px-3 text-center">Delivered</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                    {clientSummaryData.map((row: any, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
-                        <td className="py-3.5 px-3 font-bold text-gray-800">{row.client}</td>
-                        <td className="py-3.5 px-3 text-right text-purple-600 font-medium">{formatCurrency(row.planned_revenue)}</td>
-                        <td className="py-3.5 px-3 text-right text-purple-800 font-bold">{formatCurrency(row.actual_revenue)}</td>
-                        <td className="py-3.5 px-3 text-right text-rose-600">{formatCurrency(row.team_cost)}</td>
-                        <td className="py-3.5 px-3 text-right text-emerald-600 font-medium">{formatCurrency(row.planned_gross_profit)}</td>
-                        <td className="py-3.5 px-3 text-right text-emerald-700 font-bold">{formatCurrency(row.actual_gross_profit)}</td>
-                        <td className="py-3.5 px-3 text-right">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(row.planned_margin_pct)}`}>
-                            {formatPercent(row.planned_margin_pct)}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3 text-right">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(row.actual_margin_pct)}`}>
-                            {formatPercent(row.actual_margin_pct)}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3 text-center font-bold text-gray-800">{row.projects_delivered}</td>
-                      </tr>
-                    ))}
-                    <tr className="bg-gray-50/80 font-bold border-t border-gray-200">
-                      <td className="py-3.5 px-3">TOTAL</td>
-                      <td className="py-3.5 px-3 text-right text-purple-600">
-                        {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.planned_revenue, 0))}
+        <div className="space-y-6 animate-fade-in">
+          {/* Table (Top) */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col relative">
+            <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
+              <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Client Revenue vs Cost</h3>
+            </div>
+            <div className="overflow-auto" style={{ height: `${clientTableHeight}px`, minHeight: '380px' }}>
+              <table ref={clientTableRef} className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-gray-50 z-10 shadow-xs">
+                  <tr className="border-b border-gray-100 text-gray-500 font-bold uppercase">
+                    <th className="py-3 px-3 bg-gray-50">Client</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Planned Rev</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Actual Rev</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Total Cost</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Planned GP</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Actual GP</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Planned Margin</th>
+                    <th className="py-3 px-3 text-right bg-gray-50">Actual Margin</th>
+                    <th className="py-3 px-3 text-center bg-gray-50">Delivered</th>
+                    {(user?.role === 'Leadership' || user?.role === 'Admin') && (
+                      <th className="py-3 px-3 text-center bg-gray-50">Action</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                  {clientSummaryData.map((row: any, idx: number) => (
+                    <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
+                      <td className="py-3.5 px-3 font-bold text-gray-800">
+                        <div>{row.client}</div>
+                        {row.industry && <div className="text-[10px] text-gray-400 font-normal">{row.industry}</div>}
                       </td>
-                      <td className="py-3.5 px-3 text-right text-purple-800">
-                        {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.actual_revenue, 0))}
-                      </td>
-                      <td className="py-3.5 px-3 text-right text-rose-600">
-                        {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.team_cost, 0))}
-                      </td>
-                      <td className="py-3.5 px-3 text-right text-emerald-600">
-                        {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.planned_gross_profit, 0))}
-                      </td>
-                      <td className="py-3.5 px-3 text-right text-emerald-700">
-                        {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.actual_gross_profit, 0))}
+                      <td className="py-3.5 px-3 text-right text-purple-600 font-medium">{formatCurrency(row.planned_revenue)}</td>
+                      <td className="py-3.5 px-3 text-right text-purple-800 font-bold">{formatCurrency(row.actual_revenue)}</td>
+                      <td className="py-3.5 px-3 text-right text-rose-600">{formatCurrency(row.team_cost)}</td>
+                      <td className="py-3.5 px-3 text-right text-emerald-600 font-medium">{formatCurrency(row.planned_gross_profit)}</td>
+                      <td className="py-3.5 px-3 text-right text-emerald-700 font-bold">{formatCurrency(row.actual_gross_profit)}</td>
+                      <td className="py-3.5 px-3 text-right">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(row.planned_margin_pct)}`}>
+                          {formatPercent(row.planned_margin_pct)}
+                        </span>
                       </td>
                       <td className="py-3.5 px-3 text-right">
-                        {(() => {
-                          const totalPlanRev = clientSummaryData.reduce((s: any, r: any) => s + r.planned_revenue, 0);
-                          const totalPlanProfit = clientSummaryData.reduce((s: any, r: any) => s + r.planned_gross_profit, 0);
-                          const margin = totalPlanRev > 0 ? (totalPlanProfit / totalPlanRev) : 0;
-                          return (
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(margin)}`}>
-                              {formatPercent(margin)}
-                            </span>
-                          );
-                        })()}
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(row.actual_margin_pct)}`}>
+                          {formatPercent(row.actual_margin_pct)}
+                        </span>
                       </td>
-                      <td className="py-3.5 px-3 text-right">
-                        {(() => {
-                          const totalActRev = clientSummaryData.reduce((s: any, r: any) => s + r.actual_revenue, 0);
-                          const totalActProfit = clientSummaryData.reduce((s: any, r: any) => s + r.actual_gross_profit, 0);
-                          const margin = totalActRev > 0 ? (totalActProfit / totalActRev) : 0;
-                          return (
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(margin)}`}>
-                              {formatPercent(margin)}
-                            </span>
-                          );
-                        })()}
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
-                        {clientSummaryData.reduce((s: any, r: any) => s + r.projects_delivered, 0)}
-                      </td>
+                      <td className="py-3.5 px-3 text-center font-bold text-gray-800">{row.projects_delivered}</td>
+                      {(user?.role === 'Leadership' || user?.role === 'Admin') && (
+                        <td className="py-3.5 px-3 text-center">
+                          <button
+                            onClick={() => handleOpenEditClient(row)}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit Client Name & Details"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            Edit
+                          </button>
+                        </td>
+                      )}
                     </tr>
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+                <tfoot className="sticky bottom-0 bg-gray-50 z-10 border-t-2 border-gray-200 shadow-sm font-bold">
+                  <tr>
+                    <td className="py-3 px-3 bg-gray-50 text-gray-800">TOTAL</td>
+                    <td className="py-3 px-3 text-right text-purple-600 bg-gray-50">
+                      {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.planned_revenue, 0))}
+                    </td>
+                    <td className="py-3 px-3 text-right text-purple-800 bg-gray-50">
+                      {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.actual_revenue, 0))}
+                    </td>
+                    <td className="py-3 px-3 text-right text-rose-600 bg-gray-50">
+                      {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.team_cost, 0))}
+                    </td>
+                    <td className="py-3 px-3 text-right text-emerald-600 bg-gray-50">
+                      {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.planned_gross_profit, 0))}
+                    </td>
+                    <td className="py-3 px-3 text-right text-emerald-700 bg-gray-50">
+                      {formatCurrency(clientSummaryData.reduce((s: any, r: any) => s + r.actual_gross_profit, 0))}
+                    </td>
+                    <td className="py-3 px-3 text-right bg-gray-50">
+                      {(() => {
+                        const totalPlanRev = clientSummaryData.reduce((s: any, r: any) => s + r.planned_revenue, 0);
+                        const totalPlanProfit = clientSummaryData.reduce((s: any, r: any) => s + r.planned_gross_profit, 0);
+                        const margin = totalPlanRev > 0 ? (totalPlanProfit / totalPlanRev) : 0;
+                        return (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(margin)}`}>
+                            {formatPercent(margin)}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    <td className="py-3 px-3 text-right bg-gray-50">
+                      {(() => {
+                        const totalActRev = clientSummaryData.reduce((s: any, r: any) => s + r.actual_revenue, 0);
+                        const totalActProfit = clientSummaryData.reduce((s: any, r: any) => s + r.actual_gross_profit, 0);
+                        const margin = totalActRev > 0 ? (totalActProfit / totalActRev) : 0;
+                        return (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(margin)}`}>
+                            {formatPercent(margin)}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    <td className="py-3 px-3 text-center bg-gray-50 text-gray-800">
+                      {clientSummaryData.reduce((s: any, r: any) => s + r.projects_delivered, 0)}
+                    </td>
+                    {(user?.role === 'Leadership' || user?.role === 'Admin') && (
+                      <td className="py-3 px-3 bg-gray-50"></td>
+                    )}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Drag handle in bottom right corner with curved edges */}
+            <div
+              onMouseDown={handleClientTableResizeMouseDown}
+              className="absolute bottom-2 right-2 p-1.5 cursor-ns-resize text-gray-400 hover:text-purple-600 bg-white/95 hover:bg-purple-50 border border-gray-200 hover:border-purple-300 rounded-xl shadow-xs transition-all duration-150 z-20 flex items-center justify-center select-none"
+              title="Drag to adjust height"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 14l-7 7m7-7v6m0-6h-6M19 7l-7 7" />
+              </svg>
             </div>
           </div>
 
-          {/* Chart */}
-          <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm flex flex-col justify-between">
-            <h3 className="text-sm font-bold text-gray-800 tracking-tight mb-6">CLIENT PROFIT MARGIN COMPARISON</h3>
-            <div className="h-96 w-full">
+          {/* Chart (Bottom) */}
+          <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-sm font-bold text-gray-800 tracking-tight uppercase">
+                CLIENT REVENUE, COST & PROFIT STACKED COMPARISON
+              </h3>
+              <button
+                onClick={() => setIsChartExpanded(true)}
+                className="px-3 py-1.5 text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl transition-all duration-200 flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                title="Expand Chart to Fullscreen"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+                Expand
+              </button>
+            </div>
+            <div className="h-[480px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={clientSummaryData} margin={{ top: 10, right: 10, left: 10, bottom: 90 }}>
+                <BarChart data={clientSummaryData} margin={{ top: 15, right: 20, left: 15, bottom: 130 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis
                     dataKey="client"
                     interval={0}
                     angle={-45}
                     textAnchor="end"
-                    tick={{ fontSize: 9, fill: '#64748b', fontWeight: 'bold' }}
+                    tick={{ fontSize: 10, fill: '#64748b', fontWeight: 'bold' }}
                     stroke="#cbd5e1"
-                    height={85}
+                    height={120}
                   />
-                  <YAxis tickFormatter={(v) => `₹${v / 1000}k`} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 'bold' }} stroke="#cbd5e1" />
-                  <Tooltip formatter={(v: any) => formatCurrency(v)} contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0' }} />
-                  <Legend wrapperStyle={{ fontSize: 11, fontWeight: 'bold' }} />
-                  <Bar dataKey="revenue" name="Revenue (₹)" fill="#8b5cf6" radius={[4, 4, 0, 0]} barSize={24} />
-                  <Bar dataKey="team_cost" name="Total Cost (₹)" fill="#f43f5e" radius={[4, 4, 0, 0]} barSize={24} />
+                  <YAxis tickFormatter={(v) => `₹${v / 1000}k`} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} stroke="#cbd5e1" />
+                  <Tooltip formatter={(v: any) => formatCurrency(v)} contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }} />
+                  <Legend
+                    onClick={handleLegendClick}
+                    wrapperStyle={{ fontSize: 12, fontWeight: 'bold', paddingTop: 35, cursor: 'pointer' }}
+                  />
+                  <Bar
+                    dataKey="actual_revenue"
+                    stackId="a"
+                    name="Actual Rev (₹)"
+                    fill="#2563eb"
+                    hide={!!hiddenSeries['actual_revenue']}
+                    barSize={26}
+                  />
+                  <Bar
+                    dataKey="team_cost"
+                    stackId="a"
+                    name="Total Cost (₹)"
+                    fill="#ef4444"
+                    hide={!!hiddenSeries['team_cost']}
+                    barSize={26}
+                  />
+                  <Bar
+                    dataKey="actual_gross_profit"
+                    stackId="a"
+                    name="Actual GP (₹)"
+                    fill="#10b981"
+                    hide={!!hiddenSeries['actual_gross_profit']}
+                    radius={[4, 4, 0, 0]}
+                    barSize={26}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
+
+          {/* Fullscreen Chart Modal */}
+          {isChartExpanded && createPortal(
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 flex items-center justify-center p-4 md:p-8 animate-fade-in">
+              <div className="bg-white rounded-3xl p-6 md:p-8 w-full max-w-7xl h-[92vh] flex flex-col shadow-2xl border border-gray-100 relative">
+                <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-4">
+                  <div>
+                    <h3 className="text-base font-bold text-gray-800 uppercase tracking-tight">
+                      Client Financial Performance Comparison (Expanded View)
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-0.5">Stacked breakdown of Actual Revenue, Total Cost, and Actual Gross Profit per client</p>
+                  </div>
+                  <button
+                    onClick={() => setIsChartExpanded(false)}
+                    className="p-2 text-gray-400 hover:text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors cursor-pointer"
+                    title="Close Fullscreen View"
+                  >
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="flex-1 w-full min-h-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={clientSummaryData} margin={{ top: 20, right: 30, left: 20, bottom: 140 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis
+                        dataKey="client"
+                        interval={0}
+                        angle={-45}
+                        textAnchor="end"
+                        tick={{ fontSize: 11, fill: '#475569', fontWeight: 'bold' }}
+                        stroke="#cbd5e1"
+                        height={130}
+                      />
+                      <YAxis tickFormatter={(v) => `₹${v / 1000}k`} tick={{ fontSize: 12, fill: '#475569', fontWeight: 'bold' }} stroke="#cbd5e1" />
+                      <Tooltip formatter={(v: any) => formatCurrency(v)} contentStyle={{ borderRadius: 16, border: '1px solid #e2e8f0', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)' }} />
+                      <Legend
+                        onClick={handleLegendClick}
+                        wrapperStyle={{ fontSize: 13, fontWeight: 'bold', paddingTop: 30, cursor: 'pointer' }}
+                      />
+                      <Bar
+                        dataKey="actual_revenue"
+                        stackId="a"
+                        name="Actual Rev (₹)"
+                        fill="#2563eb"
+                        hide={!!hiddenSeries['actual_revenue']}
+                        barSize={32}
+                      />
+                      <Bar
+                        dataKey="team_cost"
+                        stackId="a"
+                        name="Total Cost (₹)"
+                        fill="#ef4444"
+                        hide={!!hiddenSeries['team_cost']}
+                        barSize={32}
+                      />
+                      <Bar
+                        dataKey="actual_gross_profit"
+                        stackId="a"
+                        name="Actual GP (₹)"
+                        fill="#10b981"
+                        hide={!!hiddenSeries['actual_gross_profit']}
+                        radius={[6, 6, 0, 0]}
+                        barSize={32}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
         </div>
       )}
 
@@ -1350,63 +2018,217 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
           </div>
 
           {performanceView === 'tabular' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold uppercase">
-                    <th className="py-3 px-4">Employee ID</th>
-                    <th className="py-3 px-4">Employee Name</th>
-                    <th className="py-3 px-4 text-center">Projects Completed</th>
-                    <th className="py-3 px-4 text-right">Total Hours Logged</th>
-                    <th className="py-3 px-4 text-right">Avg Hours/Proj</th>
-                    <th className="py-3 px-4 text-right">Revenue Generated</th>
-                    <th className="py-3 px-4 text-right">Cost (CTC)</th>
-                    <th className="py-3 px-4 text-right">Revenue/Cost Ratio</th>
-                    <th className="py-3 px-4 text-center">Quality Score (1-10)</th>
-                    <th className="py-3 px-4 text-right">On-Time %</th>
-                    <th className="py-3 px-4 text-right">Rework Rate %</th>
-                    <th className="py-3 px-4 text-center">Performance Rating</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                  {individualPerformanceData
-                    .filter((emp: any) => {
-                      const q = performanceSearch.toLowerCase();
-                      return emp.name.toLowerCase().includes(q) || emp.id.toLowerCase().includes(q);
-                    })
-                    .map((row: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
-                        <td className="py-3 px-4 font-bold text-gray-900">{row.id}</td>
-                        <td className="py-3 px-4 font-bold text-gray-800">{row.name}</td>
-                        <td className="py-3 px-4 text-center font-bold">{row.projects_completed}</td>
-                        <td className="py-3 px-4 text-right">{formatNumber(row.total_hours)}</td>
-                        <td className="py-3 px-4 text-right">{formatNumber(row.avg_hours_per_proj)}</td>
-                        <td className="py-3 px-4 text-right text-purple-700 font-bold">{formatCurrency(row.revenue_generated)}</td>
-                        <td className="py-3 px-4 text-right text-rose-600">{formatCurrency(row.cost_ctc)}</td>
-                        <td className="py-3 px-4 text-right font-black">{row.revenue_cost_ratio ? row.revenue_cost_ratio.toFixed(2) : '0.00'}</td>
-                        <td className="py-3 px-4 text-center">
-                          <span className={`px-2.5 py-0.5 rounded-full font-bold ${row.quality_score >= 8.5 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                            row.quality_score >= 7.0 ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                              'bg-rose-50 text-rose-700 border border-rose-200'
-                            }`}>
-                            {row.quality_score !== undefined && row.quality_score !== null ? row.quality_score.toFixed(1) : '0.0'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right">{formatPercent(row.on_time_pct)}</td>
-                        <td className="py-3 px-4 text-right text-rose-600">{formatPercent(row.rework_rate_pct)}</td>
-                        <td className="py-3 px-4 text-center">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${row.performance_rating === 'Outstanding' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                            row.performance_rating === 'Exceeds Expectations' ? 'bg-sky-50 text-sky-700 border border-sky-200' :
-                              row.performance_rating === 'Meets Expectations' ? 'bg-gray-100 text-gray-700 border border-gray-200' :
-                                'bg-rose-50 text-rose-700 border border-rose-200 font-bold animate-pulse'
-                            }`}>
-                            {row.performance_rating}
-                          </span>
+            <div>
+              {/* Active Column Filters Bar */}
+              {Object.values(perfColumnFilters).some(f => !!f) && (
+                <div className="flex flex-wrap items-center gap-2 mb-3 bg-purple-50/70 p-2.5 rounded-xl border border-purple-200 text-xs">
+                  <span className="font-bold text-purple-900 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                    Active Column Filters:
+                  </span>
+                  {Object.entries(perfColumnFilters).map(([key, filter]) => {
+                    if (!filter) return null;
+                    const colLabelMap: Record<string, string> = {
+                      projects_completed: 'Projects Completed',
+                      total_hours: 'Total Hours',
+                      revenue_generated: 'Revenue',
+                      cost_ctc: 'CTC',
+                      revenue_cost_ratio: 'Revenue Ratio',
+                      quality_score: 'Quality Score',
+                      performance_rating: 'Performance Rating'
+                    };
+                    return (
+                      <span
+                        key={key}
+                        className="inline-flex items-center gap-1.5 bg-white border border-purple-300 text-purple-900 font-bold px-2.5 py-1 rounded-lg text-xs shadow-xs"
+                      >
+                        <span>{colLabelMap[key] || key}: <span className="text-purple-700 font-black">{filter.operator} {filter.displayLabel || filter.value}</span></span>
+                        <button
+                          type="button"
+                          onClick={() => setPerfColumnFilters(prev => ({ ...prev, [key]: undefined }))}
+                          className="text-gray-400 hover:text-rose-600 font-black ml-1 text-sm leading-none transition-colors"
+                          title="Remove filter"
+                        >
+                          &times;
+                        </button>
+                      </span>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setPerfColumnFilters({})}
+                    className="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline ml-auto"
+                  >
+                    Clear All Filters
+                  </button>
+                </div>
+              )}
+
+              <div className="overflow-x-auto min-h-[480px] pb-24">
+                <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
+                  <thead>
+                    <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold uppercase">
+                      <th className="py-3 px-4">Employee ID</th>
+                      <th className="py-3 px-4">Employee Name</th>
+                      <th className="py-3 px-4 text-center">
+                        <ColumnFilterDropdown
+                          columnKey="projects_completed"
+                          title="Projects Completed"
+                          align="center"
+                          presets={projectsPresets}
+                          currentFilter={perfColumnFilters.projects_completed}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, projects_completed: filter }))}
+                          isOpen={openPerfFilterKey === 'projects_completed'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'projects_completed' ? null : 'projects_completed')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                      <th className="py-3 px-4 text-right">
+                        <ColumnFilterDropdown
+                          columnKey="total_hours"
+                          title="Total Hours Logged"
+                          align="right"
+                          presets={hoursPresets}
+                          currentFilter={perfColumnFilters.total_hours}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, total_hours: filter }))}
+                          isOpen={openPerfFilterKey === 'total_hours'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'total_hours' ? null : 'total_hours')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                      <th className="py-3 px-4 text-right">Avg Hours/Proj</th>
+                      <th className="py-3 px-4 text-right">
+                        <ColumnFilterDropdown
+                          columnKey="revenue_generated"
+                          title="Revenue Generated"
+                          align="right"
+                          currencyFormat={true}
+                          presets={revenuePresets}
+                          currentFilter={perfColumnFilters.revenue_generated}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, revenue_generated: filter }))}
+                          isOpen={openPerfFilterKey === 'revenue_generated'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'revenue_generated' ? null : 'revenue_generated')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                      <th className="py-3 px-4 text-right">
+                        <ColumnFilterDropdown
+                          columnKey="cost_ctc"
+                          title="Cost (CTC)"
+                          align="right"
+                          currencyFormat={true}
+                          presets={ctcPresets}
+                          currentFilter={perfColumnFilters.cost_ctc}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, cost_ctc: filter }))}
+                          isOpen={openPerfFilterKey === 'cost_ctc'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'cost_ctc' ? null : 'cost_ctc')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                      <th className="py-3 px-4 text-right">
+                        <ColumnFilterDropdown
+                          columnKey="revenue_cost_ratio"
+                          title="Revenue/Cost Ratio"
+                          align="right"
+                          presets={ratioPresets}
+                          currentFilter={perfColumnFilters.revenue_cost_ratio}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, revenue_cost_ratio: filter }))}
+                          isOpen={openPerfFilterKey === 'revenue_cost_ratio'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'revenue_cost_ratio' ? null : 'revenue_cost_ratio')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                      <th className="py-3 px-4 text-center">
+                        <ColumnFilterDropdown
+                          columnKey="quality_score"
+                          title="Quality Score (1-10)"
+                          align="center"
+                          presets={qualityPresets}
+                          currentFilter={perfColumnFilters.quality_score}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, quality_score: filter }))}
+                          isOpen={openPerfFilterKey === 'quality_score'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'quality_score' ? null : 'quality_score')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                      <th className="py-3 px-4 text-right">On-Time %</th>
+                      <th className="py-3 px-4 text-right">Rework Rate %</th>
+                      <th className="py-3 px-4 text-center">
+                        <ColumnFilterDropdown
+                          columnKey="performance_rating"
+                          title="Performance Rating"
+                          align="right"
+                          isRatingColumn={true}
+                          presets={ratingPresets}
+                          currentFilter={perfColumnFilters.performance_rating}
+                          onApplyFilter={(filter) => setPerfColumnFilters(prev => ({ ...prev, performance_rating: filter }))}
+                          isOpen={openPerfFilterKey === 'performance_rating'}
+                          onToggle={() => setOpenPerfFilterKey(openPerfFilterKey === 'performance_rating' ? null : 'performance_rating')}
+                          onClose={() => setOpenPerfFilterKey(null)}
+                        />
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                    {filteredIndividualPerformance.length > 0 ? (
+                      filteredIndividualPerformance.map((row: any, idx: number) => (
+                        <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
+                          <td className="py-3 px-4 font-bold text-gray-900">{row.id}</td>
+                          <td className="py-3 px-4 font-bold text-gray-800">{row.name}</td>
+                          <td className="py-3 px-4 text-center font-bold">{row.projects_completed}</td>
+                          <td className="py-3 px-4 text-right">{formatNumber(row.total_hours)}</td>
+                          <td className="py-3 px-4 text-right">{formatNumber(row.avg_hours_per_proj)}</td>
+                          <td className="py-3 px-4 text-right text-purple-700 font-bold">{formatCurrency(row.revenue_generated)}</td>
+                          <td className="py-3 px-4 text-right text-rose-600">{formatCurrency(row.cost_ctc)}</td>
+                          <td className="py-3 px-4 text-right font-black">{row.revenue_cost_ratio ? row.revenue_cost_ratio.toFixed(2) : '0.00'}</td>
+                          <td className="py-3 px-4 text-center">
+                            <span className={`px-2.5 py-0.5 rounded-full font-bold ${row.quality_score >= 8.5 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                              row.quality_score >= 7.0 ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                                'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}>
+                              {row.quality_score !== undefined && row.quality_score !== null ? row.quality_score.toFixed(1) : '0.0'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right">{formatPercent(row.on_time_pct)}</td>
+                          <td className="py-3 px-4 text-right text-rose-600">{formatPercent(row.rework_rate_pct)}</td>
+                          <td className="py-3 px-4 text-center">
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${row.performance_rating === 'Outstanding' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                              row.performance_rating === 'Exceeds Expectations' ? 'bg-sky-50 text-sky-700 border border-sky-200' :
+                                row.performance_rating === 'Meets Expectations' ? 'bg-gray-100 text-gray-700 border border-gray-200' :
+                                  'bg-rose-50 text-rose-700 border border-rose-200 font-bold animate-pulse'
+                              }`}>
+                              {row.performance_rating}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={12} className="py-12 text-center text-gray-400">
+                          <div className="flex flex-col items-center justify-center gap-2">
+                            <svg className="w-8 h-8 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                            <span className="font-semibold text-sm text-gray-500">No employee records match the selected filters</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPerfColumnFilters({});
+                                setPerformanceSearch('');
+                              }}
+                              className="mt-1 text-xs font-bold text-purple-600 hover:text-purple-800 hover:underline"
+                            >
+                              Reset all search and filters
+                            </button>
+                          </div>
                         </td>
                       </tr>
-                    ))}
-                </tbody>
-              </table>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 p-6 bg-gray-50/30">
@@ -1467,106 +2289,421 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
 
       {/* TAB 5: MONTHLY P&L */}
       {activeTab === 'monthly_pl' && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden animate-fade-in">
-          <div className="px-6 py-4.5 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-            <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Monthly Profit & Loss Statement</h3>
-            <span className="text-[10px] bg-purple-50 text-purple-700 px-2.5 py-1 rounded-full font-bold">Consolidated FY 2026-27</span>
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm animate-fade-in space-y-4">
+          {/* Section Header with Global FY and Quarter Filters */}
+          <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/50 flex flex-wrap justify-between items-center gap-4 rounded-t-2xl">
+            <div>
+              <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Monthly Profit & Loss Statement</h3>
+              <p className="text-[11px] text-gray-500 mt-0.5 font-medium">Consolidated monthly revenue, costs, and profit margin analysis</p>
+            </div>
+
+            {/* Global Top Filters: FY and Quarter */}
+            <div className="flex flex-wrap items-center gap-3 bg-white p-1.5 px-3 rounded-xl border border-gray-200 shadow-2xs">
+              {/* FY Dropdown */}
+              <div className="flex items-center gap-1.5">
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">FY:</label>
+                <select
+                  value={monthlyFYFilter}
+                  onChange={(e) => setMonthlyFYFilter(e.target.value)}
+                  className="bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-500 cursor-pointer"
+                >
+                  <option value="All">All Financial Years</option>
+                  {availableFYs.map((fy) => (
+                    <option key={fy} value={fy}>{fy}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Quarter Dropdown */}
+              <div className="flex items-center gap-1.5">
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Quarter:</label>
+                <select
+                  value={monthlyQtrFilter}
+                  onChange={(e) => setMonthlyQtrFilter(e.target.value)}
+                  className="bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-500 cursor-pointer"
+                >
+                  <option value="All">All Quarters</option>
+                  <option value="Q1">Q1 (Apr-Jun)</option>
+                  <option value="Q2">Q2 (Jul-Sep)</option>
+                  <option value="Q3">Q3 (Oct-Dec)</option>
+                  <option value="Q4">Q4 (Jan-Mar)</option>
+                </select>
+              </div>
+
+              {(monthlyFYFilter !== 'All' || monthlyQtrFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonthlyFYFilter('All');
+                    setMonthlyQtrFilter('All');
+                  }}
+                  className="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline px-1"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Active Column Filters Bar */}
+          {Object.values(monthlyPLColumnFilters).some(f => !!f) && (
+            <div className="mx-6 flex flex-wrap items-center gap-2 bg-purple-50/70 p-2.5 rounded-xl border border-purple-200 text-xs">
+              <span className="font-bold text-purple-900 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                <svg className="w-3.5 h-3.5 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                </svg>
+                Active Column Filters:
+              </span>
+              {Object.entries(monthlyPLColumnFilters).map(([key, filter]) => {
+                if (!filter) return null;
+                const plColLabelMap: Record<string, string> = {
+                  month: 'Month',
+                  revenue: 'Revenue',
+                  fte_retainer_cost: 'FTE Cost',
+                  sow_cost: 'SOW Cost',
+                  team_cost: 'Total Team Cost',
+                  vendor_cost: 'Vendor Cost',
+                  tool_cost: 'Tool Cost',
+                  total_cost: 'Total Cost',
+                  gross_profit: 'Gross Profit',
+                  net_margin_pct: 'Net Margin %',
+                  projects_delivered: 'Delivered',
+                  revenue_growth: 'Rev Growth',
+                  cost_growth: 'Cost Growth',
+                  profit_growth: 'Profit Growth',
+                };
+                return (
+                  <span
+                    key={key}
+                    className="inline-flex items-center gap-1.5 bg-white border border-purple-300 text-purple-900 font-bold px-2.5 py-1 rounded-lg text-xs shadow-xs"
+                  >
+                    <span>
+                      {plColLabelMap[key] || key}:{' '}
+                      <span className="text-purple-700 font-black">
+                        {filter.operator} {filter.displayLabel || filter.value}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyPLColumnFilters(prev => ({ ...prev, [key]: undefined }))}
+                      className="text-gray-400 hover:text-rose-600 font-black ml-1 text-sm leading-none transition-colors"
+                      title="Remove filter"
+                    >
+                      &times;
+                    </button>
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setMonthlyPLColumnFilters({})}
+                className="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline ml-auto"
+              >
+                Clear All Column Filters
+              </button>
+            </div>
+          )}
+
+          {/* Table Container */}
+          <div className="overflow-x-auto min-h-[460px] pb-24 px-2">
             <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
               <thead>
-                <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold uppercase">
-                  <th className="py-3 px-4">Month</th>
-                  <th className="py-3 px-4 text-right">Revenue</th>
-                  <th className="py-3 px-4 text-right">FTE Cost</th>
-                  <th className="py-3 px-4 text-right">SOW Cost</th>
-                  <th className="py-3 px-4 text-right">Total Team Cost</th>
-                  <th className="py-3 px-4 text-right">Vendor Cost</th>
-                  <th className="py-3 px-4 text-right">Tool Cost</th>
-                  <th className="py-3 px-4 text-right font-bold">Total Cost</th>
-                  <th className="py-3 px-4 text-right font-bold">Gross Profit</th>
-                  <th className="py-3 px-4 text-right">Net Margin %</th>
-                  <th className="py-3 px-4 text-center">Delivered</th>
-                  <th className="py-3 px-4 text-right">Rev Growth</th>
-                  <th className="py-3 px-4 text-right">Cost Growth</th>
-                  <th className="py-3 px-4 text-right">Profit Growth</th>
+                <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-500 font-bold uppercase">
+                  <th className={`py-3 px-3 relative ${openMonthlyPLFilterKey === 'month' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="month"
+                      title="Month"
+                      align="left"
+                      isTextColumn={true}
+                      presets={monthColPresets}
+                      currentFilter={monthlyPLColumnFilters.month}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, month: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'month'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'month' ? null : 'month')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'revenue' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="revenue"
+                      title="Revenue"
+                      align="left"
+                      currencyFormat={true}
+                      presets={revenuePresets}
+                      currentFilter={monthlyPLColumnFilters.revenue}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, revenue: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'revenue'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'revenue' ? null : 'revenue')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'fte_retainer_cost' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="fte_retainer_cost"
+                      title="FTE Cost"
+                      align="left"
+                      currencyFormat={true}
+                      presets={fteCostPresets}
+                      currentFilter={monthlyPLColumnFilters.fte_retainer_cost}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, fte_retainer_cost: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'fte_retainer_cost'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'fte_retainer_cost' ? null : 'fte_retainer_cost')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'sow_cost' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="sow_cost"
+                      title="SOW Cost"
+                      align="left"
+                      currencyFormat={true}
+                      presets={sowCostPresets}
+                      currentFilter={monthlyPLColumnFilters.sow_cost}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, sow_cost: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'sow_cost'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'sow_cost' ? null : 'sow_cost')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'team_cost' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="team_cost"
+                      title="Total Team Cost"
+                      align="left"
+                      currencyFormat={true}
+                      presets={teamCostPresets}
+                      currentFilter={monthlyPLColumnFilters.team_cost}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, team_cost: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'team_cost'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'team_cost' ? null : 'team_cost')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'vendor_cost' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="vendor_cost"
+                      title="Vendor Cost"
+                      align="left"
+                      currencyFormat={true}
+                      presets={vendorCostPresets}
+                      currentFilter={monthlyPLColumnFilters.vendor_cost}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, vendor_cost: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'vendor_cost'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'vendor_cost' ? null : 'vendor_cost')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'tool_cost' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="tool_cost"
+                      title="Tool Cost"
+                      align="left"
+                      currencyFormat={true}
+                      presets={toolCostPresets}
+                      currentFilter={monthlyPLColumnFilters.tool_cost}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, tool_cost: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'tool_cost'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'tool_cost' ? null : 'tool_cost')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right font-bold relative ${openMonthlyPLFilterKey === 'total_cost' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="total_cost"
+                      title="Total Cost"
+                      align="left"
+                      currencyFormat={true}
+                      presets={totalCostPresets}
+                      currentFilter={monthlyPLColumnFilters.total_cost}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, total_cost: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'total_cost'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'total_cost' ? null : 'total_cost')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right font-bold relative ${openMonthlyPLFilterKey === 'gross_profit' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="gross_profit"
+                      title="Gross Profit"
+                      align="left"
+                      currencyFormat={true}
+                      presets={grossProfitPresets}
+                      currentFilter={monthlyPLColumnFilters.gross_profit}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, gross_profit: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'gross_profit'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'gross_profit' ? null : 'gross_profit')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'net_margin_pct' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="net_margin_pct"
+                      title="Net Margin %"
+                      align="right"
+                      isPercentColumn={true}
+                      presets={netMarginPresets}
+                      currentFilter={monthlyPLColumnFilters.net_margin_pct}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, net_margin_pct: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'net_margin_pct'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'net_margin_pct' ? null : 'net_margin_pct')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-center relative ${openMonthlyPLFilterKey === 'projects_delivered' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="projects_delivered"
+                      title="Delivered"
+                      align="right"
+                      presets={deliveredPresets}
+                      currentFilter={monthlyPLColumnFilters.projects_delivered}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, projects_delivered: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'projects_delivered'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'projects_delivered' ? null : 'projects_delivered')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'revenue_growth' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="revenue_growth"
+                      title="Rev Growth"
+                      align="right"
+                      isPercentColumn={true}
+                      presets={growthPresets}
+                      currentFilter={monthlyPLColumnFilters.revenue_growth}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, revenue_growth: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'revenue_growth'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'revenue_growth' ? null : 'revenue_growth')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'cost_growth' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="cost_growth"
+                      title="Cost Growth"
+                      align="right"
+                      isPercentColumn={true}
+                      presets={growthPresets}
+                      currentFilter={monthlyPLColumnFilters.cost_growth}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, cost_growth: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'cost_growth'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'cost_growth' ? null : 'cost_growth')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
+                  <th className={`py-3 px-3 text-right relative ${openMonthlyPLFilterKey === 'profit_growth' ? 'z-30' : 'z-10'}`}>
+                    <ColumnFilterDropdown
+                      columnKey="profit_growth"
+                      title="Profit Growth"
+                      align="right"
+                      isPercentColumn={true}
+                      presets={growthPresets}
+                      currentFilter={monthlyPLColumnFilters.profit_growth}
+                      onApplyFilter={(filter) => setMonthlyPLColumnFilters(prev => ({ ...prev, profit_growth: filter }))}
+                      isOpen={openMonthlyPLFilterKey === 'profit_growth'}
+                      onToggle={() => setOpenMonthlyPLFilterKey(openMonthlyPLFilterKey === 'profit_growth' ? null : 'profit_growth')}
+                      onClose={() => setOpenMonthlyPLFilterKey(null)}
+                    />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                {monthlyPLData.map((row: any, idx: number) => (
-                  <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
-                    <td className="py-3 px-4 font-bold text-gray-800">{row.month}</td>
-                    <td className="py-3 px-4 text-right text-purple-700 font-bold">{formatCurrency(row.revenue)}</td>
-                    <td className="py-3 px-4 text-right">{formatCurrency(row.fte_retainer_cost)}</td>
-                    <td className="py-3 px-4 text-right">{formatCurrency(row.sow_cost)}</td>
-                    <td className="py-3 px-4 text-right">{formatCurrency(row.team_cost)}</td>
-                    <td className="py-3 px-4 text-right">{formatCurrency(row.vendor_cost)}</td>
-                    <td className="py-3 px-4 text-right">{formatCurrency(row.tool_cost)}</td>
-                    <td className="py-3 px-4 text-right text-rose-600 font-bold">{formatCurrency(row.total_cost)}</td>
-                    <td className="py-3 px-4 text-right text-emerald-600 font-bold">{formatCurrency(row.gross_profit)}</td>
-                    <td className="py-3 px-4 text-right">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(row.net_margin_pct)}`}>
-                        {formatPercent(row.net_margin_pct)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-center font-bold">{row.projects_delivered}</td>
-                    <td className={`py-3 px-4 text-right font-bold ${row.revenue_growth >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {row.revenue_growth != null ? formatPercent(row.revenue_growth) : '-'}
-                    </td>
-                    <td className={`py-3 px-4 text-right font-bold ${row.cost_growth >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                      {row.cost_growth != null ? formatPercent(row.cost_growth) : '-'}
-                    </td>
-                    <td className={`py-3 px-4 text-right font-bold ${row.profit_growth >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {row.profit_growth != null ? formatPercent(row.profit_growth) : '-'}
+                {filteredMonthlyPLData.length > 0 ? (
+                  filteredMonthlyPLData.map((row: any, idx: number) => (
+                    <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
+                      <td className="py-3 px-4 font-bold text-gray-800">{row.month}</td>
+                      <td className="py-3 px-4 text-right text-purple-700 font-bold">{formatCurrency(row.revenue)}</td>
+                      <td className="py-3 px-4 text-right">{formatCurrency(row.fte_retainer_cost)}</td>
+                      <td className="py-3 px-4 text-right">{formatCurrency(row.sow_cost)}</td>
+                      <td className="py-3 px-4 text-right">{formatCurrency(row.team_cost)}</td>
+                      <td className="py-3 px-4 text-right">{formatCurrency(row.vendor_cost)}</td>
+                      <td className="py-3 px-4 text-right">{formatCurrency(row.tool_cost)}</td>
+                      <td className="py-3 px-4 text-right text-rose-600 font-bold">{formatCurrency(row.total_cost)}</td>
+                      <td className="py-3 px-4 text-right text-emerald-600 font-bold">{formatCurrency(row.gross_profit)}</td>
+                      <td className="py-3 px-4 text-right">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(row.net_margin_pct)}`}>
+                          {formatPercent(row.net_margin_pct)}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-center font-bold">{row.projects_delivered}</td>
+                      <td className={`py-3 px-4 text-right font-bold ${row.revenue_growth >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        {row.revenue_growth != null ? formatPercent(row.revenue_growth) : '-'}
+                      </td>
+                      <td className={`py-3 px-4 text-right font-bold ${row.cost_growth >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        {row.cost_growth != null ? formatPercent(row.cost_growth) : '-'}
+                      </td>
+                      <td className={`py-3 px-4 text-right font-bold ${row.profit_growth >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        {row.profit_growth != null ? formatPercent(row.profit_growth) : '-'}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={14} className="py-12 text-center text-gray-400 font-medium">
+                      No monthly records match the applied filters.
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMonthlyFYFilter('All');
+                          setMonthlyQtrFilter('All');
+                          setMonthlyPLColumnFilters({});
+                        }}
+                        className="ml-2 text-purple-600 hover:underline font-bold"
+                      >
+                        Reset all filters
+                      </button>
                     </td>
                   </tr>
-                ))}
+                )}
                 {/* Totals Row */}
-                <tr className="bg-gray-50/80 font-bold border-t-2 border-gray-200">
-                  <td className="py-3.5 px-4 text-gray-800">FY TOTAL</td>
-                  <td className="py-3.5 px-4 text-right text-purple-700">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.revenue, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.fte_retainer_cost, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.sow_cost, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.team_cost, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.vendor_cost, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.tool_cost, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right text-rose-600">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.total_cost, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right text-emerald-600">
-                    {formatCurrency(monthlyPLData.reduce((s: number, r: any) => s + r.gross_profit, 0))}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    {(() => {
-                      const totalRev = monthlyPLData.reduce((s: number, r: any) => s + r.revenue, 0);
-                      const totalProfit = monthlyPLData.reduce((s: number, r: any) => s + r.gross_profit, 0);
-                      const margin = totalRev > 0 ? (totalProfit / totalRev) : 0;
-                      return (
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(margin)}`}>
-                          {formatPercent(margin)}
-                        </span>
-                      );
-                    })()}
-                  </td>
-                  <td className="py-3.5 px-4 text-center text-gray-800">
-                    {monthlyPLData.reduce((s: number, r: any) => s + r.projects_delivered, 0)}
-                  </td>
-                  <td className="py-3.5 px-4 text-right">-</td>
-                  <td className="py-3.5 px-4 text-right">-</td>
-                  <td className="py-3.5 px-4 text-right">-</td>
-                </tr>
+                {filteredMonthlyPLData.length > 0 && (
+                  <tr className="bg-gray-50/80 font-bold border-t-2 border-gray-200">
+                    <td className="py-3.5 px-4 text-gray-800">
+                      {monthlyFYFilter !== 'All' ? `${monthlyFYFilter} TOTAL` : 'TOTAL'}
+                    </td>
+                    <td className="py-3.5 px-4 text-right text-purple-700">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.revenue, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.fte_retainer_cost, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.sow_cost, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.team_cost, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.vendor_cost, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.tool_cost, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right text-rose-600">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.total_cost, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right text-emerald-600">
+                      {formatCurrency(filteredMonthlyPLData.reduce((s: number, r: any) => s + r.gross_profit, 0))}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      {(() => {
+                        const totalRev = filteredMonthlyPLData.reduce((s: number, r: any) => s + r.revenue, 0);
+                        const totalProfit = filteredMonthlyPLData.reduce((s: number, r: any) => s + r.gross_profit, 0);
+                        const margin = totalRev > 0 ? (totalProfit / totalRev) : 0;
+                        return (
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getMarginBadgeClass(margin)}`}>
+                            {formatPercent(margin)}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                    <td className="py-3.5 px-4 text-center text-gray-800">
+                      {filteredMonthlyPLData.reduce((s: number, r: any) => s + r.projects_delivered, 0)}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">-</td>
+                    <td className="py-3.5 px-4 text-right">-</td>
+                    <td className="py-3.5 px-4 text-right">-</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -1597,72 +2734,289 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
           </div>
 
           {/* Grid table */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="px-6 py-4.5 border-b border-gray-100 bg-gray-50/50">
-              <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Salary CTC & Billing Attribution Grid</h3>
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm space-y-4 p-6">
+            {/* Table Header & Search */}
+            <div className="flex flex-wrap justify-between items-center gap-4 border-b border-gray-100 pb-4">
+              <div>
+                <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider">Salary CTC & Billing Attribution Grid</h3>
+                <p className="text-[11px] text-gray-500 mt-0.5 font-medium">Headcount cost breakdown and revenue attribution</p>
+              </div>
+              <div className="w-full md:w-64">
+                <input
+                  type="text"
+                  placeholder="Search member, role, dept..."
+                  value={teamCostSearch}
+                  onChange={e => setTeamCostSearch(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-purple-500"
+                />
+              </div>
             </div>
-            <div className="overflow-x-auto">
+
+            {/* Active Column Filters Bar */}
+            {Object.values(teamCostColumnFilters).some(f => !!f) && (
+              <div className="flex flex-wrap items-center gap-2 bg-purple-50/70 p-2.5 rounded-xl border border-purple-200 text-xs">
+                <span className="font-bold text-purple-900 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                  <svg className="w-3.5 h-3.5 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                  </svg>
+                  Active Column Filters:
+                </span>
+                {Object.entries(teamCostColumnFilters).map(([key, filter]) => {
+                  if (!filter) return null;
+                  const teamColLabelMap: Record<string, string> = {
+                    role: 'Role ID',
+                    name: 'Employee Name',
+                    type: 'Type',
+                    dept: 'Dept',
+                    annual_ctc: 'Annual CTC',
+                    monthly_ctc: 'Monthly CTC',
+                    hourly_cost: 'Hourly Cost',
+                    daily_cost: 'Daily Cost',
+                    revenue_attribution: 'Attributed Revenue',
+                    total: 'Total Billing',
+                  };
+                  return (
+                    <span
+                      key={key}
+                      className="inline-flex items-center gap-1.5 bg-white border border-purple-300 text-purple-900 font-bold px-2.5 py-1 rounded-lg text-xs shadow-xs"
+                    >
+                      <span>
+                        {teamColLabelMap[key] || key}:{' '}
+                        <span className="text-purple-700 font-black">
+                          {filter.operator} {filter.displayLabel || filter.value}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTeamCostColumnFilters(prev => ({ ...prev, [key]: undefined }))}
+                        className="text-gray-400 hover:text-rose-600 font-black ml-1 text-sm leading-none transition-colors"
+                        title="Remove filter"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setTeamCostColumnFilters({})}
+                  className="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline ml-auto"
+                >
+                  Clear All Column Filters
+                </button>
+              </div>
+            )}
+
+            <div className="overflow-x-auto min-h-[460px] pb-24 px-1">
               <table className="w-full text-left border-collapse text-xs whitespace-nowrap">
                 <thead>
-                  <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold uppercase">
-                    <th className="py-3 px-4">#</th>
-                    <th className="py-3 px-4">Role ID</th>
-                    <th className="py-3 px-4">Employee Name</th>
-                    <th className="py-3 px-4">Type</th>
-                    <th className="py-3 px-4">Dept</th>
-                    <th className="py-3 px-4 text-right">Annual CTC</th>
-                    <th className="py-3 px-4 text-right">Monthly CTC</th>
-                    <th className="py-3 px-4 text-right">Hourly Cost</th>
-                    <th className="py-3 px-4 text-right">Daily Cost</th>
-                    <th className="py-3 px-4 text-right">Attributed Revenue</th>
-                    <th className="py-3 px-4 text-right">Total Billing</th>
+                  <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-500 font-bold uppercase">
+                    <th className="py-3 px-4 text-gray-400">#</th>
+                    <th className={`py-3 px-4 relative ${openTeamCostFilterKey === 'role' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="role"
+                        title="Role ID"
+                        align="left"
+                        isTextColumn={true}
+                        presets={[]}
+                        currentFilter={teamCostColumnFilters.role}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, role: filter }))}
+                        isOpen={openTeamCostFilterKey === 'role'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'role' ? null : 'role')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 relative ${openTeamCostFilterKey === 'name' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="name"
+                        title="Employee Name"
+                        align="left"
+                        isTextColumn={true}
+                        presets={[]}
+                        currentFilter={teamCostColumnFilters.name}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, name: filter }))}
+                        isOpen={openTeamCostFilterKey === 'name'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'name' ? null : 'name')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 relative ${openTeamCostFilterKey === 'type' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="type"
+                        title="Type"
+                        align="left"
+                        presets={typePresets}
+                        currentFilter={teamCostColumnFilters.type}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, type: filter }))}
+                        isOpen={openTeamCostFilterKey === 'type'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'type' ? null : 'type')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 relative ${openTeamCostFilterKey === 'dept' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="dept"
+                        title="Dept"
+                        align="left"
+                        presets={deptPresets}
+                        currentFilter={teamCostColumnFilters.dept}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, dept: filter }))}
+                        isOpen={openTeamCostFilterKey === 'dept'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'dept' ? null : 'dept')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 text-right relative ${openTeamCostFilterKey === 'annual_ctc' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="annual_ctc"
+                        title="Annual CTC"
+                        align="left"
+                        currencyFormat={true}
+                        presets={annualCtcPresets}
+                        currentFilter={teamCostColumnFilters.annual_ctc}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, annual_ctc: filter }))}
+                        isOpen={openTeamCostFilterKey === 'annual_ctc'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'annual_ctc' ? null : 'annual_ctc')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 text-right relative ${openTeamCostFilterKey === 'monthly_ctc' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="monthly_ctc"
+                        title="Monthly CTC"
+                        align="left"
+                        currencyFormat={true}
+                        presets={monthlyCtcPresets}
+                        currentFilter={teamCostColumnFilters.monthly_ctc}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, monthly_ctc: filter }))}
+                        isOpen={openTeamCostFilterKey === 'monthly_ctc'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'monthly_ctc' ? null : 'monthly_ctc')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 text-right relative ${openTeamCostFilterKey === 'hourly_cost' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="hourly_cost"
+                        title="Hourly Cost"
+                        align="left"
+                        currencyFormat={true}
+                        presets={hourlyCostPresets}
+                        currentFilter={teamCostColumnFilters.hourly_cost}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, hourly_cost: filter }))}
+                        isOpen={openTeamCostFilterKey === 'hourly_cost'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'hourly_cost' ? null : 'hourly_cost')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 text-right relative ${openTeamCostFilterKey === 'daily_cost' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="daily_cost"
+                        title="Daily Cost"
+                        align="left"
+                        currencyFormat={true}
+                        presets={dailyCostPresets}
+                        currentFilter={teamCostColumnFilters.daily_cost}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, daily_cost: filter }))}
+                        isOpen={openTeamCostFilterKey === 'daily_cost'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'daily_cost' ? null : 'daily_cost')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 text-right relative ${openTeamCostFilterKey === 'revenue_attribution' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="revenue_attribution"
+                        title="Attributed Revenue"
+                        align="right"
+                        currencyFormat={true}
+                        presets={revenueAttrPresets}
+                        currentFilter={teamCostColumnFilters.revenue_attribution}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, revenue_attribution: filter }))}
+                        isOpen={openTeamCostFilterKey === 'revenue_attribution'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'revenue_attribution' ? null : 'revenue_attribution')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
+                    <th className={`py-3 px-4 text-right relative ${openTeamCostFilterKey === 'total' ? 'z-30' : 'z-10'}`}>
+                      <ColumnFilterDropdown
+                        columnKey="total"
+                        title="Total Billing"
+                        align="right"
+                        currencyFormat={true}
+                        presets={totalBillingPresets}
+                        currentFilter={teamCostColumnFilters.total}
+                        onApplyFilter={(filter) => setTeamCostColumnFilters(prev => ({ ...prev, total: filter }))}
+                        isOpen={openTeamCostFilterKey === 'total'}
+                        onToggle={() => setOpenTeamCostFilterKey(openTeamCostFilterKey === 'total' ? null : 'total')}
+                        onClose={() => setOpenTeamCostFilterKey(null)}
+                      />
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                  {teamMembersList.map((row: any, idx: number) => (
-                    <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
-                      <td className="py-3 px-4 text-gray-400 font-mono">{idx + 1}</td>
-                      <td className="py-3 px-4 font-bold text-gray-900">{row.role}</td>
-                      <td className="py-3 px-4 font-bold text-gray-800">{row.name}</td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${row.type === 'FTE' ? 'bg-purple-50 text-purple-700' :
-                          row.type === 'Retainer' ? 'bg-sky-50 text-sky-700' :
-                            'bg-amber-50 text-amber-700'
-                          }`}>
-                          {row.type}
-                        </span>
+                  {filteredTeamMembers.length > 0 ? (
+                    filteredTeamMembers.map((row: any, idx: number) => (
+                      <tr key={idx} className="hover:bg-gray-50/40 transition-colors">
+                        <td className="py-3 px-4 text-gray-400 font-mono">{idx + 1}</td>
+                        <td className="py-3 px-4 font-bold text-gray-900">{row.role}</td>
+                        <td className="py-3 px-4 font-bold text-gray-800">{row.name}</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${row.type === 'FTE' ? 'bg-purple-50 text-purple-700' :
+                            row.type === 'Retainer' ? 'bg-sky-50 text-sky-700' :
+                              'bg-amber-50 text-amber-700'
+                            }`}>
+                            {row.type}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-gray-500">{row.dept}</td>
+                        <td className="py-3 px-4 text-right">{formatCurrency(row.annual_ctc || row.monthly_ctc * 12)}</td>
+                        <td className="py-3 px-4 text-right text-rose-600 font-bold">{formatCurrency(row.monthly_ctc)}</td>
+                        <td className="py-3 px-4 text-right">{formatCurrency(row.hourly_cost)}</td>
+                        <td className="py-3 px-4 text-right">{formatCurrency(row.daily_cost)}</td>
+                        <td className="py-3 px-4 text-right text-purple-700">{formatCurrency(row.revenue_attribution || 0)}</td>
+                        <td className="py-3 px-4 text-right font-bold text-gray-900">{formatCurrency(row.total || 0)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={11} className="py-12 text-center text-gray-400 font-medium">
+                        No team members match the applied search and column filters.
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTeamCostSearch('');
+                            setTeamCostColumnFilters({});
+                          }}
+                          className="ml-2 text-purple-600 hover:underline font-bold"
+                        >
+                          Reset all filters
+                        </button>
                       </td>
-                      <td className="py-3 px-4 text-gray-500">{row.dept}</td>
-                      <td className="py-3 px-4 text-right">{formatCurrency(row.annual_ctc || row.monthly_ctc * 12)}</td>
-                      <td className="py-3 px-4 text-right text-rose-600 font-bold">{formatCurrency(row.monthly_ctc)}</td>
-                      <td className="py-3 px-4 text-right">{formatCurrency(row.hourly_cost)}</td>
-                      <td className="py-3 px-4 text-right">{formatCurrency(row.daily_cost)}</td>
-                      <td className="py-3 px-4 text-right text-purple-700">{formatCurrency(row.revenue_attribution || 0)}</td>
-                      <td className="py-3 px-4 text-right font-bold text-gray-900">{formatCurrency(row.total || 0)}</td>
                     </tr>
-                  ))}
+                  )}
                   {/* Totals Row */}
-                  <tr className="bg-gray-50/80 font-bold border-t border-gray-200">
-                    <td className="py-3.5 px-4" colSpan={5}>TOTAL</td>
-                    <td className="py-3.5 px-4 text-right text-rose-600">
-                      {formatCurrency(teamMembersList.reduce((s: any, r: any) => s + (Number(r.annual_ctc) || (Number(r.monthly_ctc) * 12) || 0), 0))}
-                    </td>
-                    <td className="py-3.5 px-4 text-right text-rose-600">
-                      {formatCurrency(teamMembersList.reduce((s: any, r: any) => s + (Number(r.monthly_ctc) || 0), 0))}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {formatCurrency(teamMembersList.reduce((s: any, r: any) => s + (Number(r.hourly_cost) || 0), 0))}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {formatCurrency(teamMembersList.reduce((s: any, r: any) => s + (Number(r.daily_cost) || 0), 0))}
-                    </td>
-                    <td className="py-3.5 px-4 text-right text-purple-700">
-                      {formatCurrency(teamMembersList.reduce((s: any, r: any) => s + (Number(r.revenue_attribution) || 0), 0))}
-                    </td>
-                    <td className="py-3.5 px-4 text-right text-gray-900">
-                      {formatCurrency(teamMembersList.reduce((s: any, r: any) => s + (Number(r.total) || 0), 0))}
-                    </td>
-                  </tr>
+                  {filteredTeamMembers.length > 0 && (
+                    <tr className="bg-gray-50/80 font-bold border-t border-gray-200">
+                      <td className="py-3.5 px-4" colSpan={5}>TOTAL</td>
+                      <td className="py-3.5 px-4 text-right text-rose-600">
+                        {formatCurrency(filteredTeamMembers.reduce((s: any, r: any) => s + (Number(r.annual_ctc) || (Number(r.monthly_ctc) * 12) || 0), 0))}
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-rose-600">
+                        {formatCurrency(filteredTeamMembers.reduce((s: any, r: any) => s + (Number(r.monthly_ctc) || 0), 0))}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {formatCurrency(filteredTeamMembers.reduce((s: any, r: any) => s + (Number(r.hourly_cost) || 0), 0))}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {formatCurrency(filteredTeamMembers.reduce((s: any, r: any) => s + (Number(r.daily_cost) || 0), 0))}
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-purple-700">
+                        {formatCurrency(filteredTeamMembers.reduce((s: any, r: any) => s + (Number(r.revenue_attribution) || 0), 0))}
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-gray-900">
+                        {formatCurrency(filteredTeamMembers.reduce((s: any, r: any) => s + (Number(r.total) || 0), 0))}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -2095,9 +3449,9 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
       )}
 
       {/* Add Tool Modal */}
-      {showAddToolModal && (
-        <div className="fixed inset-0 bg-navy-950/60 flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden">
+      {showAddToolModal && createPortal(
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-[9999] overflow-y-auto animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col">
             <div className="bg-purple-900 text-white px-6 py-4 flex justify-between items-center">
               <h4 className="text-sm font-bold uppercase tracking-wider">Add Software License</h4>
               <button onClick={() => setShowAddToolModal(false)} className="text-white/80 hover:text-white">&times;</button>
@@ -2164,7 +3518,134 @@ const Analytics: React.FC<AnalyticsProps> = ({ defaultTab = 'dashboard', vendorO
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Edit Client Modal */}
+      {editingClient && createPortal(
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-[9999] overflow-y-auto animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col">
+            <div className="bg-purple-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+              <div>
+                <h4 className="text-sm font-bold uppercase tracking-wider">Edit Client Details</h4>
+                <p className="text-[11px] text-purple-200 mt-0.5">Update client name and metadata in MongoDB</p>
+              </div>
+              <button
+                onClick={() => setEditingClient(null)}
+                className="text-white/80 hover:text-white transition-colors text-xl leading-none cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveClient} className="p-6 space-y-4 overflow-y-auto flex-1">
+              {editClientError && (
+                <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl font-medium">
+                  {editClientError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">
+                  Client Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editClientName}
+                  onChange={(e) => setEditClientName(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20"
+                  placeholder="Enter client name"
+                />
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Renaming updates all modules, projects, and Excel records for this client.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">
+                  Industry / Category
+                </label>
+                <input
+                  type="text"
+                  value={editClientIndustry}
+                  onChange={(e) => setEditClientIndustry(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20"
+                  placeholder="e.g. Automotive, BFSI, Retail"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">
+                    Contact Person
+                  </label>
+                  <input
+                    type="text"
+                    value={editClientContactPerson}
+                    onChange={(e) => setEditClientContactPerson(e.target.value)}
+                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20"
+                    placeholder="Contact name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">
+                    Contact Email
+                  </label>
+                  <input
+                    type="email"
+                    value={editClientContactEmail}
+                    onChange={(e) => setEditClientContactEmail(e.target.value)}
+                    className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20"
+                    placeholder="email@example.com"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1 uppercase tracking-wider">
+                  Notes / Details
+                </label>
+                <textarea
+                  rows={3}
+                  value={editClientNotes}
+                  onChange={(e) => setEditClientNotes(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 resize-none"
+                  placeholder="Additional client details..."
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingClient(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 border border-gray-200 hover:bg-gray-50 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingClient || !editClientName.trim()}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50 shadow-md shadow-purple-600/15 transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  {isSavingClient ? (
+                    <>
+                      <svg className="animate-spin h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                      </svg>
+                      Saving...
+                    </>
+                  ) : (
+                    'Save Changes'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

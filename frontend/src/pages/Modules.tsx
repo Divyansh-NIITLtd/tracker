@@ -29,6 +29,8 @@ import { useAuth } from '../context/AuthContext';
 
 type DraftTask = Omit<Task, 'id'> & { id: string };
 
+const round2 = (val: number): number => Math.round((val + Number.EPSILON) * 100) / 100;
+
 function isWeekend(dateStr: string): boolean {
   if (!dateStr) return false;
   const day = new Date(dateStr).getDay();
@@ -732,13 +734,13 @@ const ModuleForm: React.FC<{
             deliverable: t.deliverable,
             subDeliverable: t.subDeliverable,
             assignedUserId: userId,
-            estimatedHours: remainingHours,
+            estimatedHours: round2(remainingHours),
             dueDate: addWorkDays(f.startDate, endDay),
             status: 'To Do',
             smeName: t.roleRequired === 'SME' ? '' : undefined,
           });
         } else {
-          const firstPartHours = 8 - hoursWorkedOnDay;
+          const firstPartHours = round2(8 - hoursWorkedOnDay);
           let totalParts = 0;
           if (firstPartHours > 0) {
             totalParts = 1 + Math.ceil((remainingHours - firstPartHours) / 8);
@@ -760,19 +762,19 @@ const ModuleForm: React.FC<{
               deliverable: t.deliverable,
               subDeliverable: `${t.subDeliverable} (Part ${partNumber}/${totalParts})`,
               assignedUserId: userId,
-              estimatedHours: firstPartHours,
+              estimatedHours: round2(firstPartHours),
               dueDate: addWorkDays(f.startDate, endDay),
               status: 'To Do',
               smeName: t.roleRequired === 'SME' ? '' : undefined,
             });
 
-            remainingHours -= firstPartHours;
+            remainingHours = round2(remainingHours - firstPartHours);
             partNumber++;
           }
 
           while (remainingHours > 0) {
             day++;
-            const partHours = Math.min(8, remainingHours);
+            const partHours = round2(Math.min(8, remainingHours));
             endDay = day;
             endHour = partHours;
             userTime[userId].day = endDay;
@@ -784,13 +786,13 @@ const ModuleForm: React.FC<{
               deliverable: t.deliverable,
               subDeliverable: `${t.subDeliverable} (Part ${partNumber}/${totalParts})`,
               assignedUserId: userId,
-              estimatedHours: partHours,
+              estimatedHours: round2(partHours),
               dueDate: addWorkDays(f.startDate, endDay),
               status: 'To Do',
               smeName: t.roleRequired === 'SME' ? '' : undefined,
             });
 
-            remainingHours -= partHours;
+            remainingHours = round2(remainingHours - partHours);
             partNumber++;
           }
         }
@@ -857,13 +859,13 @@ const ModuleForm: React.FC<{
               deliverable: D,
               subDeliverable: D,
               assignedUserId: userId,
-              estimatedHours: remainingHours,
+              estimatedHours: round2(remainingHours),
               dueDate: addWorkDays(f.startDate, endDay),
               status: 'To Do',
               smeName: undefined,
             });
           } else {
-            const firstPartHours = 8 - hoursWorkedOnDay;
+            const firstPartHours = round2(8 - hoursWorkedOnDay);
             let totalParts = 0;
             if (firstPartHours > 0) {
               totalParts = 1 + Math.ceil((remainingHours - firstPartHours) / 8);
@@ -885,19 +887,19 @@ const ModuleForm: React.FC<{
                 deliverable: D,
                 subDeliverable: `${D} (Part ${partNumber}/${totalParts})`,
                 assignedUserId: userId,
-                estimatedHours: firstPartHours,
+                estimatedHours: round2(firstPartHours),
                 dueDate: addWorkDays(f.startDate, endDay),
                 status: 'To Do',
                 smeName: undefined,
               });
 
-              remainingHours -= firstPartHours;
+              remainingHours = round2(remainingHours - firstPartHours);
               partNumber++;
             }
 
             while (remainingHours > 0) {
               day++;
-              const partHours = Math.min(8, remainingHours);
+              const partHours = round2(Math.min(8, remainingHours));
               endDay = day;
               endHour = partHours;
               userTime[userId].day = endDay;
@@ -909,13 +911,13 @@ const ModuleForm: React.FC<{
                 deliverable: D,
                 subDeliverable: `${D} (Part ${partNumber}/${totalParts})`,
                 assignedUserId: userId,
-                estimatedHours: partHours,
+                estimatedHours: round2(partHours),
                 dueDate: addWorkDays(f.startDate, endDay),
                 status: 'To Do',
                 smeName: undefined,
               });
 
-              remainingHours -= partHours;
+              remainingHours = round2(remainingHours - partHours);
               partNumber++;
             }
           }
@@ -939,6 +941,10 @@ const ModuleForm: React.FC<{
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!form.name || !form.name.trim()) {
+      alert('Please enter a Module Name.');
+      return;
+    }
     if (!form.startDate || !form.endDate) return;
 
     let clientVal = form.client;
@@ -959,6 +965,11 @@ const ModuleForm: React.FC<{
 
     if (!clientVal) {
       alert('Please select or enter a client.');
+      return;
+    }
+
+    if (!form.revenue || Number(form.revenue) <= 0 || isNaN(Number(form.revenue))) {
+      alert('Planned Revenue must be greater than 0.');
       return;
     }
 
@@ -1027,7 +1038,7 @@ const ModuleForm: React.FC<{
       .filter(t => t.id !== currentDraftTaskId && t.assignedUserId === u.id)
       .reduce((sum, t) => sum + t.estimatedHours, 0);
 
-    const availableBeforeThis = netCapacity - otherAllocated - draftAllocated;
+    const availableBeforeThis = round2(netCapacity - otherAllocated - draftAllocated);
     
     return {
       netCapacity,
@@ -1122,8 +1133,11 @@ const ModuleForm: React.FC<{
                               className="w-full border border-gray-200 rounded px-2 py-1 text-sm text-gray-800" />
                           </td>
                           <td className="px-4 py-2">
-                            <input type="number" min={1} value={row.estimatedHours}
-                              onChange={e => setDrafts(prev => prev.map(d => d.id === row.id ? { ...d, estimatedHours: Number(e.target.value) } : d))}
+                            <input type="number" min={0.01} step="any" value={round2(row.estimatedHours)}
+                              onChange={e => {
+                                const val = Number(e.target.value);
+                                setDrafts(prev => prev.map(d => d.id === row.id ? { ...d, estimatedHours: isNaN(val) ? 0 : round2(val) } : d));
+                              }}
                               className="w-20 border border-gray-200 rounded px-2 py-1 text-sm" />
                           </td>
                           <td className="px-4 py-2">
@@ -1165,7 +1179,7 @@ const ModuleForm: React.FC<{
                               if (isSME) return <span className="text-gray-400 text-xs">-</span>;
                               const cap = getDraftUserCapacityInfo(row.assignedUserId, row.id);
                               if (!cap) return <span className="text-gray-400 text-xs">-</span>;
-                              const left = cap.availableBeforeThis - row.estimatedHours;
+                              const left = round2(cap.availableBeforeThis - row.estimatedHours);
                               const isOver = left < 0;
                               return (
                                 <span className={`text-xs font-semibold ${isOver ? 'text-red-600 font-bold' : 'text-gray-700'}`}>
@@ -1312,7 +1326,11 @@ const ModuleForm: React.FC<{
         <div>
           <label className="text-xs font-semibold text-gray-600 block mb-1">Module Name<span className="text-red-500">*</span></label>
           <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+            placeholder="Enter module name"
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none" />
+          {!form.name?.trim() && (
+            <p className="text-[11px] text-red-500 mt-0.5">Module Name is required</p>
+          )}
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 block mb-1">Client<span className="text-red-500">*</span></label>
@@ -1446,10 +1464,13 @@ const ModuleForm: React.FC<{
           <label className="text-xs font-semibold text-gray-600 block mb-1">Planned Revenue (₹ INR)<span className="text-red-500">*</span></label>
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">₹</span>
-            <input type="number" min={0} value={form.revenue} placeholder="e.g. 150000"
+            <input type="number" min={0.01} step="any" required value={form.revenue} placeholder="e.g. 150000"
               onChange={e => setForm(f => ({ ...f, revenue: e.target.value }))}
               className="w-full border border-gray-200 rounded-lg pl-7 pr-3 py-2 text-sm focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-none" />
           </div>
+          {form.revenue !== '' && Number(form.revenue) <= 0 && (
+            <p className="text-[11px] text-red-500 mt-0.5">Planned Revenue must be greater than 0</p>
+          )}
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 block mb-1">Vendor Costs (₹ INR)</label>
@@ -1523,7 +1544,7 @@ const ModuleForm: React.FC<{
 
 
       <div className="flex justify-end">
-        <button type="submit" disabled={saving || generatedExceeds}
+        <button type="submit" disabled={saving || generatedExceeds || !form.name?.trim() || !form.revenue || Number(form.revenue) <= 0}
           className="bg-purple-600 text-white px-6 py-2 rounded-lg text-sm hover:bg-purple-700 disabled:opacity-60">
           {saving ? 'Generating…' : 'Generate Deliverable Plan →'}
         </button>
@@ -1581,7 +1602,7 @@ const ViewPlanModal: React.FC<{
       .filter(t => t.id !== (excludeTaskId ?? editingTask) && t.assignedUserId === u.id && t.dueDate >= module.startDate && t.dueDate <= module.endDate)
       .reduce((sum, t) => sum + t.estimatedHours, 0);
 
-    const available = netCapacity - otherAllocated - currentTaskEstHours;
+    const available = round2(netCapacity - otherAllocated - currentTaskEstHours);
     return {
       netCapacity,
       allocated: otherAllocated + currentTaskEstHours,

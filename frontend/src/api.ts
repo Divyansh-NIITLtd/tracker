@@ -1,4 +1,6 @@
-const BASE = '/api';
+const BASE = import.meta.env.VITE_API_URL 
+  ? `${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/api` 
+  : '/api';
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -21,6 +23,8 @@ export const api = {
   getContentCreationEst: () => req<import('./types').ContentCreationEst[]>('GET', '/content-creation-est'),
   getClients: () => req<import('./types').Client[]>('GET', '/clients'),
   createClient: (data: { name: string }) => req<{ client: import('./types').Client; existing?: boolean }>('POST', '/clients', data),
+  updateClient: (id: string, data: { name: string; industry?: string; contactPerson?: string; contactEmail?: string; notes?: string }) =>
+    req<{ success: boolean; client: import('./types').Client }>('PUT', `/clients/${encodeURIComponent(id)}`, data),
 
   getModules: () => req<import('./types').Module[]>('GET', '/modules'),
   createModule: (data: Partial<import('./types').Module>) => req<import('./types').Module>('POST', '/modules', data),

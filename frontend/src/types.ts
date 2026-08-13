@@ -53,6 +53,10 @@ export interface Client {
   id: string;
   name: string;
   createdAt: string;
+  industry?: string;
+  contactPerson?: string;
+  contactEmail?: string;
+  notes?: string;
   plannedRevenue?: number;
   actualRevenue?: number;
   totalCost?: number;

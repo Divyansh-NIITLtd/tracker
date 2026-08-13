@@ -27,6 +27,11 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Health check endpoint for Render / monitoring
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 // Rewrite Vercel-stripped paths to prepended /api path
 app.use((req, _res, next) => {
   if (!req.url.startsWith('/api')) {
@@ -430,6 +435,70 @@ app.post('/api/clients', async (req, res) => {
   }
 });
 
+app.put('/api/clients/:id', async (req, res) => {
+  try {
+    const rawId = decodeURIComponent(req.params.id);
+    const { name, industry, contactPerson, contactEmail, notes } = req.body;
+
+    const rawName = name ? String(name).trim() : '';
+    if (!rawName) return res.status(400).json({ error: 'Client Name is required' });
+
+    let clientDoc = await ClientModel.findOne({ id: rawId });
+    if (!clientDoc) {
+      clientDoc = await ClientModel.findOne({ name: rawId });
+    }
+
+    const oldName = clientDoc ? clientDoc.name : rawId;
+    const newName = rawName;
+
+    const updateFields: any = {
+      name: newName,
+      industry: industry !== undefined ? String(industry).trim() : (clientDoc?.industry || ''),
+      contactPerson: contactPerson !== undefined ? String(contactPerson).trim() : (clientDoc?.contactPerson || ''),
+      contactEmail: contactEmail !== undefined ? String(contactEmail).trim() : (clientDoc?.contactEmail || ''),
+      notes: notes !== undefined ? String(notes).trim() : (clientDoc?.notes || '')
+    };
+
+    if (!clientDoc) {
+      const generatedId = newName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      clientDoc = new ClientModel({
+        id: generatedId,
+        ...updateFields,
+        createdAt: new Date().toISOString()
+      });
+      await clientDoc.save();
+    } else {
+      clientDoc.set(updateFields);
+      await clientDoc.save();
+    }
+
+    // Cascade name changes across all collections in MongoDB
+    if (oldName && oldName !== newName) {
+      await ModuleModel.updateMany({ client: oldName }, { $set: { client: newName } });
+      await OdooModuleModel.updateMany({ client: oldName }, { $set: { client: newName } });
+
+      const excelDoc = await ExcelDataModel.findOne({ key: 'excel_data' });
+      if (excelDoc && excelDoc.value && Array.isArray(excelDoc.value.project_tracker)) {
+        let updated = false;
+        excelDoc.value.project_tracker.forEach((p: any) => {
+          if (p.client_name === oldName) {
+            p.client_name = newName;
+            updated = true;
+          }
+        });
+        if (updated) {
+          excelDoc.markModified('value');
+          await excelDoc.save();
+        }
+      }
+    }
+
+    res.json({ success: true, client: clientDoc });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // MODULES
 app.get('/api/modules', async (_req, res) => {
   try {
@@ -445,14 +514,18 @@ app.post('/api/modules', async (req, res) => {
     const customId = req.body.id ? String(req.body.id).trim() : '';
     const id = customId || await nextModuleId();
 
+    if (!req.body.name || !String(req.body.name).trim()) {
+      return res.status(400).json({ error: 'Module Name is required' });
+    }
+
     const estimatedDuration = Number(req.body.estimatedDuration ?? req.body.unitQuantity ?? req.body.numModules ?? 1);
     if (isNaN(estimatedDuration) || estimatedDuration <= 0) {
       return res.status(400).json({ error: 'Estimated Duration must be greater than 0' });
     }
 
     const plannedRevenue = Number(req.body.plannedRevenue ?? req.body.revenue ?? 0);
-    if (isNaN(plannedRevenue) || plannedRevenue < 0) {
-      return res.status(400).json({ error: 'Planned Revenue must be non-negative' });
+    if (isNaN(plannedRevenue) || plannedRevenue <= 0) {
+      return res.status(400).json({ error: 'Planned Revenue must be greater than 0' });
     }
 
     const ownerId = req.body.ownerId || req.body.createdByUserId || 'lead';
